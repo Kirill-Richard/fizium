@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ФИЗИУМ — интерактивная физика для 7–11 классов</title>
+  <meta name="description" content="ФИЗИУМ — интерактивный практикум по физике для 7–11 классов: 50 тем теории, 50 инженерных моделей, 4399 задач с проверкой, личная учебная программа, помощник и соревнования." />
+  <meta property="og:title" content="ФИЗИУМ — физика, которую можно потрогать" />
+  <meta property="og:description" content="Теория, лаборатории, инженерный каталог, задачник и личная программа по физике для 7–11 классов." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#f2eee2" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ФИЗИУМ" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icons/fizium.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="assets/css/fonts.css" />
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/views.css" />
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="?" data-link aria-label="ФИЗИУМ — на главную">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="27" height="27" fill="none">
+              <path d="M16 4.5v23" stroke="#17181c" stroke-width="3.7" stroke-linecap="round"/>
+              <ellipse cx="16" cy="16" rx="9.6" ry="6.3" stroke="#17181c" stroke-width="3.7"/>
+              <circle cx="25.3" cy="7.4" r="3.1" fill="#17181c"/>
+            </svg>
+          </span>
+          <span class="brand-name">ФИЗИУМ<sup>7–11</sup></span>
+        </a>
+        <nav class="crumbs" id="crumbs" aria-label="Навигация по разделам"></nav>
+        <div class="top-actions">
+          <button type="button" class="btn btn-sm btn-ghost install-btn" data-action="install" title="Установить приложение">
+            <span id="install-ico"></span><span class="label-long">Установить</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost theme-btn" id="theme-btn" data-action="toggle-theme" aria-label="Переключить тему оформления"></button>
+          <div class="profile-wrap">
+            <button type="button" class="icon-btn" id="profile-btn" data-action="toggle-profile" aria-label="Профиль" aria-expanded="false"></button>
+            <div class="profile-pop" id="profile-pop" role="dialog" aria-label="Профиль"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap" id="main" tabindex="-1"></main>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track" id="ticker-track"></div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="row">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+              <path d="M16 4.5v23" stroke="#17181c" stroke-width="3.7" stroke-linecap="round"/>
+              <ellipse cx="16" cy="16" rx="9.6" ry="6.3" stroke="#17181c" stroke-width="3.7"/>
+              <circle cx="25.3" cy="7.4" r="3.1" fill="#17181c"/>
+            </svg>
+          </span>
+          <div>
+            <div class="footer-brand">ФИЗИУМ</div>
+            <div class="footer-tag">Физика, которую можно потрогать · 7–11 классы</div>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Разделы сайта">
+          <a href="?section=theory" data-link>Теория</a>
+          <a href="?section=practice" data-link>Практика</a>
+          <a href="?section=catalog" data-link>Каталог</a>
+          <a href="?section=learning" data-link>Программа</a>
+          <a href="?section=contest" data-link>Соревнования</a>
+        </nav>
+        <div class="footer-copy">© 2026 ФИЗИУМ · учебный офлайн-проект</div>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/engine.js"></script>
+  <script src="assets/js/core.js"></script>
+  <script src="assets/js/labs.js"></script>
+  <script src="assets/js/visuals.js"></script>
+  <script src="assets/js/views/home.js"></script>
+  <script src="assets/js/views/theory.js"></script>
+  <script src="assets/js/views/practice.js"></script>
+  <script src="assets/js/views/catalog.js"></script>
+  <script src="assets/js/views/learning.js"></script>
+  <script src="assets/js/views/contest.js"></script>
+  <script src="assets/js/views/favorites.js"></script>
+  <script src="assets/js/views/tutor.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
