@@ -1,5 +1,5 @@
 /* ФИЗИУМ — service worker: офлайн-доступ к интерфейсу, банкам задач и картинкам */
-const CACHE = 'fizium-v1';
+const CACHE = 'fizium-v2';
 const CORE = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ const CORE = [
   'assets/css/views.css',
   'assets/js/engine.js',
   'assets/js/core.js',
+  'assets/js/api.js',
   'assets/js/labs.js',
   'assets/js/visuals.js',
   'assets/js/views/home.js',

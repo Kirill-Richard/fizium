@@ -81,6 +81,7 @@
     const route = getRoute();
     const section = route.section;
     FZ.current = route;
+    if (FZ.stopOnlinePoll) FZ.stopOnlinePoll();
     if (section !== 'contest' && FZ.stopContestTimer) FZ.stopContestTimer();
     FZ.ui.trainer = null;
     let html = '';
@@ -118,38 +119,108 @@
   }
   FZ.goHref = goHref;
 
-  /* ---------- профиль ---------- */
+  /* ---------- профиль и аккаунт ---------- */
   function initialLetter(name) { return (name || 'Г').trim().slice(0, 1).toUpperCase() || 'Г'; }
+  function updateProfileButton() {
+    if (!profileBtn) return;
+    if (FZ.Auth && FZ.Auth.isLoggedIn()) {
+      const u = FZ.Auth.user;
+      profileBtn.innerHTML = `<span class="profile-ava-mini">${h(initialLetter(u.name || u.username))}</span>`;
+      profileBtn.title = 'Аккаунт: ' + (u.name || u.username);
+    } else {
+      profileBtn.innerHTML = icon('user', 20);
+      profileBtn.title = 'Профиль';
+    }
+  }
+  function syncStatusHtml() {
+    if (!FZ.Auth || !FZ.Auth.isLoggedIn()) return '';
+    const st = FZ.Sync.state || 'idle';
+    const label = FZ.Sync.label();
+    const cls = st === 'synced' ? 'is-ok' : st === 'error' ? 'is-bad' : 'is-wait';
+    return `<div class="sync-pill ${cls}" title="${FZ.attr(label)}"><span class="sync-dot"></span><span>${h(label)}</span></div>`;
+  }
   function renderProfilePop() {
     const p = FZ.state.profile, fav = FZ.favCount(), solved = Object.keys(FZ.state.progress.solved || {}).length;
-    profilePop.innerHTML = `<div class="profile-head"><div class="profile-ava">${h(initialLetter(p.name))}</div><div><div class="profile-name">${h(p.name || 'Гость')}</div><div class="profile-role">Локальный профиль · ${p.grade} класс</div></div></div>
-      <p>Гость или постоянный пользователь — решай сам. Профиль, избранное, программа, история помощника и прогресс задачника хранятся только в этом браузере.</p>
-      <form class="profile-form" data-profile-form autocomplete="off">
-        <label>Имя или ник<input class="input" name="pf-name" maxlength="24" value="${FZ.attr(p.name)}" placeholder="Например, Саша" /></label>
-        <label>Класс<select class="select" name="pf-grade">${[7, 8, 9, 10, 11].map((g) => `<option value="${g}" ${Number(p.grade) === g ? 'selected' : ''}>${g} класс</option>`).join('')}</select></label>
-        <button type="submit" class="btn btn-sm btn-primary">${icon('check', 15)}<span>Сохранить профиль</span></button>
-      </form>
-      <div class="profile-stats">
-        <div class="profile-stat"><b>${solved}</b><span>решено задач</span></div>
-        <div class="profile-stat"><b>${fav}</b><span>в избранном</span></div>
-        <div class="profile-stat"><b>${FZ.state.duel.rating}</b><span>рейтинг</span></div>
-      </div>
-      <div class="profile-links">
-        <a data-link href="?section=learning"><span>${icon('route', 18)}</span>Моя учебная программа</a>
-        <a data-link href="?section=practice&tab=stats"><span>${icon('chart', 18)}</span>Прогресс в задачнике</a>
-        <a data-link href="?section=favorites"><span>${icon('star', 18)}</span>Избранное</a>
-        <a href="#" class="danger" data-action="reset-all"><span>${icon('trash', 18)}</span>Сбросить все локальные данные</a>
-      </div>`;
-    const form = profilePop.querySelector('[data-profile-form]');
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = form.querySelector('[name="pf-name"]').value.trim();
-      const grade = Number(form.querySelector('[name="pf-grade"]').value);
-      FZ.state.profile = { name: name.slice(0, 24), grade: [7, 8, 9, 10, 11].includes(grade) ? grade : 8 };
-      FZ.save.profile();
-      renderProfilePop();
-      FZ.toast('Профиль сохранён');
-    });
+    const grades = [7, 8, 9, 10, 11].map((g) => `<option value="${g}">${g} класс</option>`).join('');
+    if (FZ.Auth && FZ.Auth.isLoggedIn()) {
+      const u = FZ.Auth.user;
+      const r = FZ.Auth.rating || { rating: 1000, games: 0, wins: 0, losses: 0, draws: 0 };
+      const gradeOpts = [7, 8, 9, 10, 11].map((g) => `<option value="${g}" ${Number(u.grade) === g ? 'selected' : ''}>${g} класс</option>`).join('');
+      profilePop.innerHTML = `<div class="profile-head"><div class="profile-ava is-auth">${h(initialLetter(u.name || u.username))}</div><div class="grow"><div class="profile-name">${h(u.name || u.username)}</div><div class="profile-role">@${h(u.username)} · ${h(u.email)}</div></div></div>
+        ${syncStatusHtml()}
+        <p class="small muted profile-cloud-note">Аккаунт ФИЗИУМ. Прогресс, избранное, программа и рейтинг хранятся на сервере и доступны с любого устройства.</p>
+        <div class="profile-stats">
+          <div class="profile-stat"><b>${solved}</b><span>решено задач</span></div>
+          <div class="profile-stat"><b>${fav}</b><span>в избранном</span></div>
+          <div class="profile-stat"><b>${r.rating}</b><span>рейтинг дуэлей</span></div>
+        </div>
+        <p class="small muted profile-rating-line">Дуэли: ${r.games} · побед ${r.wins} · поражений ${r.losses} · ничьих ${r.draws}</p>
+        <form class="profile-form" data-profile-form autocomplete="off">
+          <label>Имя<input class="input" name="pf-name" maxlength="24" value="${FZ.attr(u.name)}" placeholder="Как тебя зовут" /></label>
+          <label>Ник для дуэлей<input class="input" name="pf-username" maxlength="20" value="${FZ.attr(u.username)}" placeholder="латиница, цифры, _" /></label>
+          <label>Класс<select class="select" name="pf-grade">${gradeOpts}</select></label>
+          <button type="submit" class="btn btn-sm btn-primary">${icon('check', 15)}<span>Сохранить профиль</span></button>
+        </form>
+        <div class="profile-links">
+          <a data-link href="?section=learning"><span>${icon('route', 18)}</span>Моя учебная программа</a>
+          <a data-link href="?section=practice&tab=stats"><span>${icon('chart', 18)}</span>Прогресс в задачнике</a>
+          <a data-link href="?section=contest&mode=rating"><span>${icon('crown', 18)}</span>Рейтинг дуэлей</a>
+          <a data-link href="?section=favorites"><span>${icon('star', 18)}</span>Избранное</a>
+          <a href="#" data-action="logout"><span>${icon('arrow-left', 18)}</span>Выйти из аккаунта</a>
+          <a href="#" class="danger" data-action="reset-all"><span>${icon('trash', 18)}</span>Сбросить локальные данные</a>
+        </div>`;
+      const form = profilePop.querySelector('[data-profile-form]');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = form.querySelector('[name="pf-name"]').value.trim();
+        const username = form.querySelector('[name="pf-username"]').value.trim();
+        const grade = Number(form.querySelector('[name="pf-grade"]').value);
+        const btn = form.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+          await FZ.Auth.updateProfile({ name, username, grade });
+          FZ.toast('Профиль сохранён');
+          renderProfilePop();
+        } catch (err) {
+          FZ.toast(err.message || 'Не удалось сохранить профиль', 'bad');
+          btn.disabled = false;
+        }
+      });
+    } else {
+      const gradeOpts = [7, 8, 9, 10, 11].map((g) => `<option value="${g}" ${Number(p.grade) === g ? 'selected' : ''}>${g} класс</option>`).join('');
+      profilePop.innerHTML = `<div class="profile-head"><div class="profile-ava">${h(initialLetter(p.name))}</div><div><div class="profile-name">${h(p.name || 'Гость')}</div><div class="profile-role">Гостевой режим · ${p.grade} класс</div></div></div>
+        <p>Ты занимаешься как гость: прогресс хранится только в этом браузере. Войди или зарегистрируйся, чтобы синхронизировать его между устройствами и играть в онлайн-дуэли.</p>
+        <div class="profile-auth-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-action="auth-login">${icon('arrow-right', 15)}<span>Войти</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="auth-register">${icon('user', 15)}<span>Регистрация</span></button>
+        </div>
+        <form class="profile-form" data-profile-form autocomplete="off">
+          <label>Имя или ник<input class="input" name="pf-name" maxlength="24" value="${FZ.attr(p.name)}" placeholder="Например, Саша" /></label>
+          <label>Класс<select class="select" name="pf-grade">${gradeOpts}</select></label>
+          <button type="submit" class="btn btn-sm btn-ghost">${icon('check', 15)}<span>Сохранить гостевой профиль</span></button>
+        </form>
+        <div class="profile-stats">
+          <div class="profile-stat"><b>${solved}</b><span>решено задач</span></div>
+          <div class="profile-stat"><b>${fav}</b><span>в избранном</span></div>
+          <div class="profile-stat"><b>${Object.keys(FZ.state.learning.completed || {}).length}</b><span>шагов программы</span></div>
+        </div>
+        <div class="profile-links">
+          <a data-link href="?section=learning"><span>${icon('route', 18)}</span>Моя учебная программа</a>
+          <a data-link href="?section=practice&tab=stats"><span>${icon('chart', 18)}</span>Прогресс в задачнике</a>
+          <a data-link href="?section=favorites"><span>${icon('star', 18)}</span>Избранное</a>
+          <a href="#" class="danger" data-action="reset-all"><span>${icon('trash', 18)}</span>Сбросить все локальные данные</a>
+        </div>`;
+      const form = profilePop.querySelector('[data-profile-form]');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = form.querySelector('[name="pf-name"]').value.trim();
+        const grade = Number(form.querySelector('[name="pf-grade"]').value);
+        FZ.state.profile = { name: name.slice(0, 24), grade: [7, 8, 9, 10, 11].includes(grade) ? grade : 8 };
+        FZ.save.profile();
+        renderProfilePop();
+        FZ.toast('Гостевой профиль сохранён');
+      });
+    }
   }
   function openProfile() {
     renderProfilePop();
@@ -161,6 +232,10 @@
     profilePop.classList.remove('open');
     if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
   }
+  FZ.onAuthChange = function () {
+    updateProfileButton();
+    if (profilePop && profilePop.classList.contains('open')) renderProfilePop();
+  };
 
   /* ---------- установка (PWA) ---------- */
   function openInstallModal() {
@@ -182,7 +257,7 @@
     }
     FZ.modal({
       title: 'Установить как приложение',
-      body: `<p class="modal-text">ФИЗИУМ — это PWA: сайт можно установить как отдельное приложение. Прогресс и настройки уже хранятся локально в браузере.</p>
+      body: `<p class="modal-text">ФИЗИУМ — это PWA: сайт можно установить как отдельное приложение. Прогресс, избранное и программа хранятся в аккаунте и синхронизируются между устройствами, а в гостевом режиме — в этом браузере.</p>
         <h3>Chrome, Edge, Яндекс Браузер</h3><p>Нажми на значок установки в адресной строке или открой меню браузера → «Установить приложение» / «Сохранить и поделиться» → «Создать ярлык».</p>
         <h3>Safari на Mac</h3><p>В меню «Файл» выбери «Добавить в Dock…».</p>
         <h3>iPhone и iPad</h3><p>В Safari нажми «Поделиться» → «На экран „Домой“».</p>
@@ -212,6 +287,13 @@
       return;
     }
     if (action === 'install') { openInstallModal(); return; }
+    if (action === 'auth-login') { e.preventDefault(); closeProfile(); FZ.Auth.openModal('login'); return; }
+    if (action === 'auth-register') { e.preventDefault(); closeProfile(); FZ.Auth.openModal('register'); return; }
+    if (action === 'logout') {
+      e.preventDefault(); closeProfile();
+      FZ.Auth.logout().then(() => { FZ.toast('Ты вышел из аккаунта. Гостевые данные остались в браузере.', 'info'); FZ.rerender(); });
+      return;
+    }
     if (action === 'star') {
       e.preventDefault(); e.stopPropagation();
       const kind = el.dataset.kind, id = el.dataset.id;
@@ -235,10 +317,18 @@
     }
     if (action === 'reset-all') {
       e.preventDefault(); closeProfile();
-      FZ.confirm('Сбросить все локальные данные?', 'Будут удалены профиль, избранное, прогресс задач, маршрут программы, история помощника, рейтинг и настройки. Сайт вернётся к самому первому запуску.', 'Удалить всё', () => {
-        try { Object.keys(localStorage).filter((k) => k.indexOf('fizium_') === 0).forEach((k) => localStorage.removeItem(k)); } catch (err) {}
-        location.href = location.pathname;
-      });
+      const logged = FZ.Auth && FZ.Auth.isLoggedIn();
+      if (logged) {
+        FZ.confirm('Очистить локальную копию на этом устройстве?', 'Данные в этом браузере будут удалены и заново загружены из аккаунта. Аккаунт, прогресс на сервере и рейтинг дуэлей останутся нетронутыми.', 'Очистить и загрузить', () => {
+          try { Object.keys(localStorage).filter((k) => k.indexOf('fizium_') === 0 && k !== 'fizium_auth').forEach((k) => localStorage.removeItem(k)); } catch (err) {}
+          location.href = location.pathname;
+        });
+      } else {
+        FZ.confirm('Сбросить все локальные данные?', 'Будут удалены профиль, избранное, прогресс задач, маршрут программы, история помощника и настройки. Сайт вернётся к самому первому запуску.', 'Удалить всё', () => {
+          try { Object.keys(localStorage).filter((k) => k.indexOf('fizium_') === 0).forEach((k) => localStorage.removeItem(k)); } catch (err) {}
+          location.href = location.pathname;
+        });
+      }
       return;
     }
     if (action === 'retry-bank') {
@@ -258,7 +348,7 @@
     const actionEl = e.target.closest('[data-action]');
     if (actionEl) {
       const act = actionEl.dataset.action;
-      if (['toggle-theme', 'toggle-profile', 'install', 'star', 'reset-progress', 'reset-all', 'retry-bank'].includes(act)) {
+      if (['toggle-theme', 'toggle-profile', 'install', 'star', 'reset-progress', 'reset-all', 'retry-bank', 'auth-login', 'auth-register', 'logout'].includes(act)) {
         handleAction(act, actionEl, e);
         return;
       }
@@ -298,11 +388,30 @@
   window.addEventListener('popstate', () => { render({ scroll: false }); window.scrollTo(0, 0); });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
   window.addEventListener('appinstalled', () => { deferredPrompt = null; FZ.toast('ФИЗИУМ установлен как приложение'); });
+  window.addEventListener('online', () => { if (FZ.Auth && FZ.Auth.isLoggedIn()) FZ.Sync.push(); });
+
+  /* ---------- таймеры открытия шагов программы ---------- */
+  function tickUnlockTimers() {
+    const els = document.querySelectorAll('[data-unlock-timer]');
+    if (!els.length) return;
+    let needRerender = false;
+    els.forEach((el) => {
+      const at = Number(el.dataset.at) || 0;
+      const left = at - FZ.now();
+      el.textContent = FZ.fmtCountdown(left);
+      if (left <= 0 && !el.dataset.fired) { el.dataset.fired = '1'; needRerender = true; }
+    });
+    if (needRerender && !FZ.ui.modal) {
+      clearTimeout(FZ._unlockRerender);
+      FZ._unlockRerender = setTimeout(() => { if (FZ.current && FZ.current.section === 'learning') FZ.rerender(); }, 250);
+    }
+  }
 
   /* ---------- запуск ---------- */
   function init() {
     applyTheme();
-    profileBtn.innerHTML = icon('user', 20);
+    if (FZ.Auth) FZ.Auth.load();
+    updateProfileButton();
     const inst = document.getElementById('install-ico');
     if (inst) inst.innerHTML = icon('download', 16);
     // бегущая строка
@@ -313,6 +422,11 @@
       ticker.innerHTML = once + once;
     }
     render({ scroll: false });
+    tickUnlockTimers();
+    setInterval(tickUnlockTimers, 1000);
+    if (FZ.Auth) {
+      FZ.Auth.init().then(() => { if (FZ.Auth.isLoggedIn()) FZ.rerender(); }).catch(() => {});
+    }
     const isLocal = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && (!isLocal || location.search.includes('pwa=1'))) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });

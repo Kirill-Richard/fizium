@@ -471,7 +471,7 @@
       ${notStarted.length ? `<div class="progress-list">${notStarted.map((t) => topicMini(t, false)).join('')}</div>` : `<div class="callout callout-ok">${icon('trophy', 19)}<div>Ты открыл все темы задачника. Невероятно!</div></div>`}
 
       <div class="between mt-4">
-        <p class="small muted">Прогресс хранится в этом браузере и никуда не отправляется.</p>
+        <p class="small muted">${FZ.Auth && FZ.Auth.isLoggedIn() ? 'Прогресс сохраняется в аккаунте и синхронизируется между устройствами.' : 'В гостевом режиме прогресс хранится только в этом браузере — войди в аккаунт, чтобы синхронизировать его.'}</p>
         <button type="button" class="btn btn-sm btn-ghost" data-action="reset-progress">${icon('trash', 15)}<span>Сбросить прогресс задачника</span></button>
       </div>
     </div>`;

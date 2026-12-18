@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fizium-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "BANKS_BASE": "https://fizium.pages.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fizium-db",
+      "database_id": "c140b41f-4035-42e4-9fd1-9422767a54e2",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

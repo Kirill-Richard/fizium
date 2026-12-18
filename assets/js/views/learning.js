@@ -52,9 +52,31 @@
   function completedCount(grade) {
     const l = L(); return stepsFor(grade).filter((s) => l.completed[s.id]).length;
   }
-  function nextStep(grade) {
+  /* ================= суточное открытие шагов ================= */
+  const UNLOCK_MS = 24 * 60 * 60 * 1000;
+  function unlockInfo(grade, stepId) {
+    const l = L(); const steps = stepsFor(grade); const i = steps.findIndex((s) => s.id === stepId);
+    if (i < 0) return { unlocked: false, done: false, availableAt: 0, index: i };
+    const rec = l.completed[stepId];
+    if (rec) return { unlocked: true, done: true, rec, availableAt: 0, index: i };
+    if (i === 0) return { unlocked: true, done: false, availableAt: 0, index: i };
+    const prev = l.completed[steps[i - 1].id];
+    if (!prev || !prev.date) return { unlocked: false, done: false, availableAt: 0, prevDone: false, index: i };
+    const availableAt = Number(prev.date) + UNLOCK_MS;
+    return { unlocked: FZ.now() >= availableAt, done: false, availableAt, prevDone: true, index: i };
+  }
+  function isStepLocked(grade, stepId) {
+    const info = unlockInfo(grade, stepId);
+    return !info.done && !info.unlocked;
+  }
+  function nextUnlock(grade) {
     const l = L(); const steps = stepsFor(grade);
-    return steps.find((s) => !l.completed[s.id]) || null;
+    const i = steps.findIndex((s) => !l.completed[s.id]);
+    if (i < 0) return null;
+    return Object.assign({ step: steps[i] }, unlockInfo(grade, steps[i].id));
+  }
+  function timerSpan(at) {
+    return `<span class="unlock-timer mono" data-unlock-timer data-at="${Number(at) || 0}">${FZ.fmtCountdown(Number(at) - FZ.now())}</span>`;
   }
 
   /* ================= мастер настройки ================= */
@@ -77,7 +99,7 @@
         <h2 class="sec-title mt-1">Твой маршрут готов</h2>
         <div class="row-wrap mt-2" style="justify-content:center"><span class="chip chip-orange">${w.grade} класс</span><span class="chip">${PACE_LABEL[w.pace]} темп</span><span class="chip">${LEVEL_LABEL[w.level]} уровень</span><span class="chip chip-lime">${stepsFor(w.grade).length} шагов</span></div>
         <p class="mt-2">Первый шаг — <b>«${h(D.learning[String(w.grade)].sections[0].lessons[0].title)}»</b>.</p>
-        <p class="small muted mt-1">${quizCount(w.pace, w.level)} ${FZ.plural(quizCount(w.pace, w.level), 'вопроса', 'вопроса', 'вопросов')} на проверку после каждого урока, контрольные после модулей и итоговая работа в финале.</p>
+        <p class="small muted mt-1">${quizCount(w.pace, w.level)} ${FZ.plural(quizCount(w.pace, w.level), 'вопроса', 'вопроса', 'вопросов')} на проверку после каждого урока, контрольные после модулей и итоговая работа в финале. Новый шаг открывается раз в 24 часа — в любом темпе.</p>
         <div class="wizard-nav center">
           <button type="button" class="btn btn-ghost" data-wiz-back>${icon('arrow-left', 17)}<span>Вернуться</span></button>
           <button type="button" class="btn btn-primary btn-lg" data-wiz-start>${icon('play', 18)}<span>Начать первый урок</span></button>
@@ -92,7 +114,7 @@
     } else if (w.step === 2) {
       content = `<fieldset><legend class="wiz-q">В каком темпе тебе удобно учиться?</legend>
         <div class="wiz-options">${['step', 'steady', 'fast'].map((k) => `<button type="button" class="wiz-opt ${w.pace === k ? 'is-active' : ''}" data-wiz-pace="${k}"><span class="wiz-opt-text"><b>${PACE_LABEL[k]}</b><small>${PACE_DESC[k]}</small></span><span class="wiz-radio"></span></button>`).join('')}</div>
-        <p class="wiz-note">${icon('info', 15)} Сейчас в уроке будет <b>${quizCount(w.pace, w.level)} ${FZ.plural(quizCount(w.pace, w.level), 'вопрос', 'вопроса', 'вопросов')}</b> на самопроверку. Темп и уровень можно поменять в любой момент.</p></fieldset>`;
+        <p class="wiz-note">${icon('info', 15)} Сейчас в уроке будет <b>${quizCount(w.pace, w.level)} ${FZ.plural(quizCount(w.pace, w.level), 'вопрос', 'вопроса', 'вопросов')}</b> на самопроверку. Новый шаг открывается раз в 24 часа при любом темпе; темп и уровень можно поменять в любой момент.</p></fieldset>`;
     } else {
       content = `<fieldset><legend class="wiz-q">Какого уровня хочешь достичь?</legend>
         <div class="wiz-options">${['medium', 'high', 'olympiad'].map((k) => `<button type="button" class="wiz-opt ${w.level === k ? 'is-active' : ''}" data-wiz-level="${k}"><span class="wiz-opt-text"><b>${LEVEL_LABEL[k]}</b><small>${LEVEL_DESC[k]}</small></span><span class="wiz-radio"></span></button>`).join('')}</div>
@@ -130,7 +152,8 @@
     const steps = stepsFor(grade);
     const done = steps.filter((s) => l.completed[s.id]).length;
     const pct = Math.round(done / steps.length * 100);
-    const next = nextStep(grade);
+    const nextInfo = nextUnlock(grade);
+    const next = nextInfo ? nextInfo.step : null;
     const tr = D.learning[String(grade)];
     const lessonsTotal = tr.sections.reduce((a, s) => a + s.lessons.length, 0);
     const controlsTotal = tr.sections.length;
@@ -138,15 +161,18 @@
     const finalAvailable = done === steps.length;
     let stepCard;
     if (next) {
-      const idx = steps.findIndex((s) => s.id === next.id) + 1;
+      const idx = nextInfo.index + 1;
+      const locked = !nextInfo.unlocked;
       stepCard = `<div class="eyebrow">Шаг дня · шаг ${idx} из ${steps.length}</div>
-        <div class="row-wrap gap-sm mt-1"><span class="chip chip-mono">${next.sectionName}</span><span class="chip">${next.kind === 'control' ? 'Контрольная работа' : 'Урок'}</span></div>
-        <h2 class="sec-title mt-2">${h(next.kind === 'control' ? 'Контрольная · ' + next.sectionTitle : next.title)}</h2>
+        <div class="row-wrap gap-sm mt-1"><span class="chip chip-mono">${next.sectionName}</span><span class="chip">${next.kind === 'control' ? 'Контрольная работа' : 'Урок'}</span>${locked ? `<span class="chip chip-yellow">${icon('lock', 13)} откроется через ${timerSpan(nextInfo.availableAt)}</span>` : `<span class="chip chip-lime">${icon('play', 12)} доступен сейчас</span>`}</div>
+        <h2 class="sec-title mt-2">${locked ? icon('lock', 22) + ' ' : ''}${h(next.kind === 'control' ? 'Контрольная · ' + next.sectionTitle : next.title)}</h2>
         <p class="lead mt-2">${next.kind === 'control' ? 'Проверь, что осталось в голове после модуля «' + h(next.sectionTitle) + '». Вопросы из каждого урока модуля, проходной балл — 70%.' : h(next.lesson.problem)}</p>
+        ${locked ? `<div class="callout callout-info mt-2 unlock-note">${icon('clock', 19)}<div><b>Новый шаг открывается раз в 24 часа</b> после прохождения предыдущего — при любом темпе. Следующий шаг откроется через ${timerSpan(nextInfo.availableAt)}. А пока можно повторить пройденные уроки или потренироваться в задачнике.</div></div>` : ''}
         <div class="row-wrap mt-3">
-          <button type="button" class="btn btn-primary btn-lg" data-learning-open="${FZ.attr(next.id)}">${icon('play', 18)}<span>${next.kind === 'control' ? 'Пройти контрольную' : 'Открыть шаг'}</span></button>
-          <a class="btn btn-ghost" data-link href="?section=learning&tab=route">${icon('route', 17)}<span>Маршрут</span></a>
+          ${locked ? '' : `<button type="button" class="btn btn-primary btn-lg" data-learning-open="${FZ.attr(next.id)}">${icon('play', 18)}<span>${next.kind === 'control' ? 'Пройти контрольную' : 'Открыть шаг'}</span></button>`}
+          <a class="btn ${locked ? 'btn-primary' : 'btn-ghost'}" data-link href="?section=learning&tab=route">${icon('route', 17)}<span>Маршрут</span></a>
           <a class="btn btn-ghost" data-link href="?section=learning&tab=notebook">${icon('notebook', 17)}<span>Тетрадь</span></a>
+          ${locked ? `<a class="btn btn-ghost" data-link href="?section=practice&tab=tasks">${icon('flask', 17)}<span>Задачник</span></a>` : ''}
         </div>`;
     } else if (!l.final) {
       stepCard = `<div class="eyebrow">Все шаги пройдены</div><h2 class="sec-title mt-2">Осталась итоговая работа</h2><p class="lead mt-2">Ты прошёл все уроки и контрольные ${grade} класса. Финальный тест собран из заданий всего курса — 10 вопросов, проходной балл 70%.</p><div class="row-wrap mt-3"><a class="btn btn-primary btn-lg" data-link href="?section=learning&tab=final">${icon('trophy', 19)}<span>Начать итоговую работу</span></a><a class="btn btn-ghost" data-link href="?section=learning&tab=route">Маршрут</a></div>`;
@@ -160,7 +186,7 @@
       ${FZ.pageHead({
         eyebrow: 'Раздел 04 · Программа',
         title: 'Личная учебная программа',
-        sub: `Физика · ${grade} класс. ${PACE_LABEL[l.pace]} темп, ${LEVEL_LABEL[l.level].toLowerCase()} уровень. Прогресс сохраняется в браузере.`,
+        sub: `Физика · ${grade} класс. ${PACE_LABEL[l.pace]} темп, ${LEVEL_LABEL[l.level].toLowerCase()} уровень. Новый шаг открывается раз в 24 часа. ${FZ.Auth && FZ.Auth.isLoggedIn() ? 'Прогресс синхронизируется с аккаунтом.' : 'Гостевой режим: прогресс хранится в этом браузере.'}`,
         tone: 'lime',
         aside: `<div class="head-grade"><b>${grade}</b><span>класс</span></div>`
       })}
@@ -168,7 +194,7 @@
         <section class="panel learn-today">
           ${stepCard}
           <div class="learn-today-foot">
-            <div class="row-wrap"><span class="chip">${icon('route', 13)} ${steps.length} шагов</span><span class="chip">${icon('notebook', 13)} ${notesCount} ${FZ.plural(notesCount, 'запись', 'записи', 'записей')}</span><span class="chip">${icon('clock', 13)} идёт с ${h(FZ.dateStr(l.startedAt || Date.now()))}</span></div>
+            <div class="row-wrap"><span class="chip">${icon('route', 13)} ${steps.length} шагов</span><span class="chip">${icon('notebook', 13)} ${notesCount} ${FZ.plural(notesCount, 'запись', 'записи', 'записей')}</span><span class="chip">${icon('clock', 13)} идёт с ${h(FZ.dateStr(l.startedAt || FZ.now()))}</span></div>
             <a class="text-link small" data-link href="?section=learning&edit=1">${icon('sliders', 15)} Изменить параметры</a>
           </div>
         </section>
@@ -208,7 +234,8 @@
   function routeView() {
     const l = L(); const grade = l.grade; const steps = stepsFor(grade);
     const done = steps.filter((s) => l.completed[s.id]).length;
-    const next = nextStep(grade);
+    const nextInfo = nextUnlock(grade);
+    const next = nextInfo ? nextInfo.step : null;
     const pct = Math.round(done / steps.length * 100);
     const tr = D.learning[String(grade)];
     return `<div class="page-enter">
@@ -216,7 +243,7 @@
       ${FZ.pageHead({
         eyebrow: `Программа · Маршрут · ${grade} класс`,
         title: 'Маршрут обучения',
-        sub: `${done} из ${steps.length} шагов · ${PACE_LABEL[l.pace]} темп · ${LEVEL_LABEL[l.level]} уровень. Шаги можно проходить в удобном порядке, но мы подсветим следующий логичный.`,
+        sub: `${done} из ${steps.length} шагов · ${PACE_LABEL[l.pace]} темп · ${LEVEL_LABEL[l.level]} уровень. Новый шаг открывается через 24 часа после предыдущего, пройденные шаги можно повторять в любой момент.`,
         aside: `<div class="head-badge"><span class="mono">${pct}%</span><small>маршрута<br>пройдено</small></div>`
       })}
       <div class="panel panel-flat route-progress"><div class="between"><span class="mono small">ПРОГРЕСС МАРШРУТА</span><span class="mono small">${done} / ${steps.length}</span></div><div class="bar big mt-1"><i style="width:${pct}%"></i></div></div>
@@ -226,10 +253,19 @@
           <div class="route-sec-head"><span class="route-sec-num mono">${String(si + 1).padStart(2, '0')}</span><div><div class="eyebrow">${h(sec.section)}</div><h2 class="sec-title">${h(sec.title)}</h2></div></div>
           <div class="route-steps">
             ${sSteps.map((s) => {
+              const info = unlockInfo(grade, s.id);
               const rec = l.completed[s.id];
+              const locked = !info.done && !info.unlocked;
               const isNext = next && next.id === s.id;
               const isControl = s.kind === 'control';
-              const idx = steps.indexOf(s) + 1;
+              const idx = steps.findIndex((x) => x.id === s.id) + 1;
+              if (locked) {
+                return `<div class="route-step is-locked ${isControl ? 'is-control' : ''}">
+                  <span class="rs-status">${icon('lock', 15)}</span>
+                  <span class="rs-main"><b>${h(isControl ? 'Контрольная · ' + s.sectionTitle : s.title)}</b><small>${info.availableAt ? `Откроется через ${timerSpan(info.availableAt)}` : 'Сначала пройди предыдущий шаг'}</small></span>
+                  <span class="chip chip-mono">${icon('clock', 12)} ${info.availableAt ? '24 часа' : 'закрыто'}</span>
+                </div>`;
+              }
               return `<a class="route-step ${rec ? 'is-done' : ''} ${isNext ? 'is-next' : ''} ${isControl ? 'is-control' : ''}" data-link href="${FZ.attr(FZ.qs({ section: 'learning', tab: 'step', id: s.id }))}">
                 <span class="rs-status">${rec ? icon('check', 16) : isNext ? icon('play', 14) : isControl ? icon('target', 15) : `<span class="mono">${String(idx).padStart(2, '0')}</span>`}</span>
                 <span class="rs-main"><b>${h(isControl ? 'Контрольная · ' + s.sectionTitle : s.title)}</b><small>${isControl ? 'Проверка по модулю · проходной балл 70%' : 'Урок: вопрос, объяснение и самопроверка'}${rec ? ` · результат ${rec.score}/${rec.total}` : ''}</small></span>
@@ -259,7 +295,7 @@
       ${FZ.pageHead({
         eyebrow: `Программа · Учебная тетрадь · ${l.grade} класс`,
         title: 'Учебная тетрадь',
-        sub: 'Здесь собраны твои идеи и решения из уроков. Записи сохраняются автоматически в браузере — можно вернуться и перечитать ход мысли.',
+        sub: FZ.Auth && FZ.Auth.isLoggedIn() ? 'Здесь собраны твои идеи и решения из уроков. Записи сохраняются в аккаунте и синхронизируются между устройствами.' : 'Здесь собраны твои идеи и решения из уроков. В гостевом режиме записи сохраняются в этом браузере — войди в аккаунт, чтобы синхронизировать их.',
         aside: `<div class="head-badge"><span class="mono">${entries.length}</span><small>записей<br>в тетради</small></div>`
       })}
       ${entries.length ? `<div class="notebook-list">${entries.map((s) => `<article class="note-card panel panel-flat" data-note-card="${FZ.attr(s.id)}">
@@ -276,6 +312,23 @@
     const l = L(); const step = findStep(l.grade, route.id);
     if (!step) return `<div class="page-enter">${FZ.backLink('К программе', { section: 'learning' }) }${FZ.emptyState('search', 'Шаг не найден', 'Возможно, ссылка устарела или ты сменил класс программы.', `<a class="btn btn-primary" data-link href="?section=learning">К программе</a>`)}</div>`;
     const steps = stepsFor(l.grade); const idx = steps.findIndex((s) => s.id === step.id) + 1;
+    const unlock = unlockInfo(l.grade, step.id);
+    if (!unlock.done && !unlock.unlocked) {
+      const stepTitle = step.kind === 'control' ? 'Контрольная · ' + step.sectionTitle : step.title;
+      return `<div class="page-enter">
+        ${FZ.backLink('К программе', { section: 'learning' })}
+        <section class="panel unlock-locked">
+          <div class="unlock-locked-ico">${icon('lock', 34)}</div>
+          <div class="eyebrow">${h(step.sectionName)} · шаг ${idx} из ${steps.length}</div>
+          <h1 class="page-title mt-1">${h(stepTitle)}</h1>
+          <div class="callout callout-info mt-2">${icon('clock', 19)}<div><b>Шаг пока закрыт.</b> ${unlock.availableAt ? `Он откроется через ${timerSpan(unlock.availableAt)} — новый шаг открывается раз в 24 часа после прохождения предыдущего.` : 'Сначала пройди предыдущий шаг маршрута.'}</div></div>
+          <div class="row-wrap mt-3">
+            <a class="btn btn-primary" data-link href="?section=learning&tab=route">${icon('route', 17)}<span>Открыть маршрут</span></a>
+            <a class="btn btn-ghost" data-link href="?section=learning">К программе</a>
+          </div>
+        </section>
+      </div>`;
+    }
     const rec = l.completed[step.id];
     const next = steps[idx] || null;
     FZ.ui.learnCurrent = { step, nextId: next ? next.id : null, grade: l.grade };
@@ -391,18 +444,17 @@
       const weak = Array.from(new Set(details.filter((d) => !d.ok).map((d) => d.q.lessonId)));
       if (cfg.kind === 'lesson') {
         const l = L(); const prev = l.completed[cfg.stepId];
-        const best = prev && prev.score >= score ? prev : { score, total, date: Date.now() };
-        l.completed[cfg.stepId] = { score: best.score, total, date: Date.now() };
+        l.completed[cfg.stepId] = { score: Math.max(Number(prev && prev.score || 0), score), total, date: prev && prev.date ? prev.date : FZ.now() };
         saveL();
         showLessonResult(container, score, total);
       } else if (cfg.kind === 'control') {
-        const l = L();
-        if (passed) l.completed[cfg.stepId] = { score, total, date: Date.now() };
+        const l = L(); const prev = l.completed[cfg.stepId];
+        if (passed) l.completed[cfg.stepId] = { score: Math.max(Number(prev && prev.score || 0), score), total, date: prev && prev.date ? prev.date : FZ.now() };
         saveL();
         showTestResult(container, { kind: 'control', score, total, passed, weak, cfg });
       } else if (cfg.kind === 'final') {
         const l = L();
-        l.final = { done: passed, score, total, date: Date.now() };
+        l.final = { done: passed, score, total, date: FZ.now() };
         saveL();
         showTestResult(container, { kind: 'final', score, total, passed, weak, cfg });
       }
@@ -411,13 +463,17 @@
       const cur = FZ.ui.learnCurrent || {};
       const pct = Math.round(sc / total * 100);
       const msg = sc === total ? 'Блестяще! Все ответы верные.' : sc >= Math.ceil(total * 0.6) ? 'Хорошо! Основа усвоена, можно двигаться дальше.' : 'Шаг пройден. Загляни в объяснение ещё раз — и следующий урок пойдёт легче.';
+      const grade = cur.grade || L().grade;
+      const nextInfo = cur.nextId ? unlockInfo(grade, cur.nextId) : null;
+      const nextLocked = !!(nextInfo && !nextInfo.done && !nextInfo.unlocked);
       box.innerHTML = `<div class="quiz-result pop">
         <div class="quiz-result-ico ${sc === total ? 'gold' : ''}">${sc === total ? '🏆' : '✅'}</div>
         <div class="eyebrow">Шаг пройден</div>
         <h3 class="sec-title mt-1">${sc} из ${total} верно</h3>
         <p class="muted mt-1">${msg} Результат сохранён в маршруте.</p>
+        ${nextLocked ? `<div class="callout callout-info mt-2 unlock-note">${icon('clock', 19)}<div><b>Следующий шаг откроется через ${timerSpan(nextInfo.availableAt)}.</b> Новый шаг открывается раз в 24 часа после прохождения предыдущего — при любом темпе.</div></div>` : ''}
         <div class="row-wrap mt-3" style="justify-content:center">
-          ${cur.nextId ? `<button type="button" class="btn btn-primary btn-lg" data-quiz-next-step="${FZ.attr(cur.nextId)}"><span>Следующий шаг</span>${icon('arrow-right', 18)}</button>` : `<a class="btn btn-primary btn-lg" data-link href="?section=learning&tab=final">${icon('trophy', 18)}<span>К итоговой работе</span></a>`}
+          ${cur.nextId && !nextLocked ? `<button type="button" class="btn btn-primary btn-lg" data-quiz-next-step="${FZ.attr(cur.nextId)}"><span>Следующий шаг</span>${icon('arrow-right', 18)}</button>` : cur.nextId ? `<a class="btn btn-primary btn-lg" data-link href="?section=learning&tab=route">${icon('route', 18)}<span>К маршруту</span></a>` : `<a class="btn btn-primary btn-lg" data-link href="?section=learning&tab=final">${icon('trophy', 18)}<span>К итоговой работе</span></a>`}
           <a class="btn btn-ghost" data-link href="?section=learning&tab=route">${icon('route', 17)}<span>Маршрут</span></a>
           <button type="button" class="btn btn-ghost" data-quiz-restart>${icon('rotate', 16)}<span>Ещё раз</span></button>
         </div>
@@ -431,6 +487,9 @@
       const { kind, score: sc, total, passed, weak, cfg: c } = info;
       const weakLessons = weak.map((id) => allLessons(L().grade).find((x) => x.id === id)).filter(Boolean);
       const cur = FZ.ui.learnCurrent || {};
+      const curGrade = cur.grade || L().grade;
+      const nextInfo = kind === 'control' && cur.nextId ? unlockInfo(curGrade, cur.nextId) : null;
+      const nextLocked = !!(nextInfo && !nextInfo.done && !nextInfo.unlocked);
       let html = `<div class="quiz-result pop">
         <div class="quiz-result-ico ${passed ? 'gold' : ''}">${passed ? '🏆' : '📚'}</div>
         <div class="eyebrow">${kind === 'final' ? 'Итоговая работа' : 'Контрольная работа'}</div>
@@ -447,8 +506,11 @@
       if (!passed && weakLessons.length) {
         html += `<div class="quiz-repeat"><div class="eyebrow">Что повторить</div><div class="row-wrap mt-1">${weakLessons.map((les) => { const s = stepsFor(L().grade).find((x) => x.id === les.id); return s ? `<a class="pill" data-link href="${FZ.attr(FZ.qs({ section: 'learning', tab: 'step', id: s.id }))}">${icon('bookOpen', 14)} ${h(les.title)}</a>` : ''; }).join('')}</div></div>`;
       }
+      if (passed && nextLocked) {
+        html += `<div class="callout callout-info mt-2 unlock-note" style="width:100%;text-align:left">${icon('clock', 19)}<div><b>Следующий шаг откроется через ${timerSpan(nextInfo.availableAt)}.</b> Новый шаг открывается раз в 24 часа после прохождения предыдущего.</div></div>`;
+      }
       html += `<div class="row-wrap mt-3" style="justify-content:center">
-        ${passed ? `<a class="btn btn-primary btn-lg" data-link href="?section=learning">${icon('route', 18)}<span>${kind === 'final' ? 'Завершить программу' : 'К программе'}</span></a>${kind === 'control' && cur.nextId ? `<button type="button" class="btn btn-ghost" data-quiz-next-step="${FZ.attr(cur.nextId)}"><span>Следующий шаг</span>${icon('arrow-right', 17)}</button>` : ''}` : `<button type="button" class="btn btn-primary btn-lg" data-quiz-retry>${icon('rotate', 17)}<span>Попробовать ещё раз</span></button>`}
+        ${passed ? `<a class="btn btn-primary btn-lg" data-link href="?section=learning">${icon('route', 18)}<span>${kind === 'final' ? 'Завершить программу' : 'К программе'}</span></a>${kind === 'control' && cur.nextId && !nextLocked ? `<button type="button" class="btn btn-ghost" data-quiz-next-step="${FZ.attr(cur.nextId)}"><span>Следующий шаг</span>${icon('arrow-right', 17)}</button>` : ''}` : `<button type="button" class="btn btn-primary btn-lg" data-quiz-retry>${icon('rotate', 17)}<span>Попробовать ещё раз</span></button>`}
         ${kind !== 'final' ? `<a class="btn btn-ghost" data-link href="?section=learning&tab=route">${icon('route', 17)}<span>Маршрут</span></a>` : ''}
       </div></div>`;
       box.innerHTML = html;
@@ -538,7 +600,7 @@
         const prevGrade = l.grade;
         l.grade = w.grade; l.pace = w.pace; l.level = w.level;
         if (prevGrade !== w.grade) { l.final = null; l.rating = null; }
-        if (!l.onboarded) { l.onboarded = true; l.startedAt = Date.now(); }
+        if (!l.onboarded) { l.onboarded = true; l.startedAt = FZ.now(); }
         if (!l.completed) l.completed = {};
         saveL();
         FZ.ui.wizard = null;

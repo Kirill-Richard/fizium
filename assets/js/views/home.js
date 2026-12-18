@@ -12,11 +12,11 @@
 
   FZ.views.home = function () {
     const l = FZ.state.learning;
-    let learnDesc = 'Личный маршрут: 112 уроков с теорией, заданиями и контрольными. Темп и уровень — под себя.';
+    let learnDesc = 'Личный маршрут: 112 уроков с теорией, заданиями и контрольными. Темп и уровень — под себя, новый шаг открывается раз в 24 часа.';
     if (l.onboarded) {
       const steps = FZ.learningSteps ? FZ.learningSteps(l.grade) : [];
       const done = steps.filter((s) => l.completed[s.id]).length;
-      learnDesc = `Твой маршрут: ${l.grade} класс · пройдено ${done} из ${steps.length} шагов. Продолжай с того места, где остановился.`;
+      learnDesc = `Твой маршрут: ${l.grade} класс · пройдено ${done} из ${steps.length} шагов. Новый шаг открывается раз в 24 часа.`;
     }
     const fav = FZ.favCount();
     const cards = [
@@ -24,7 +24,7 @@
       { n: '02', id: 'practice', tone: 'blue', icon: 'flask', title: 'Практика', desc: `Задачник на ${totalTasks.toLocaleString('ru-RU')} проверяемых задач, помощник по физике и наглядный прогресс.`, meta: '3 раздела', cta: 'К задачам', span: 'w5' },
       { n: '03', id: 'catalog', tone: 'lime', icon: 'atom', title: 'Каталог', desc: '50 реальных устройств — от гидропресса и подлодки «Мир» до токамака. У каждого рабочая инженерная модель.', meta: '50 моделей', cta: 'В каталог', span: 'w5' },
       { n: '04', id: 'learning', tone: 'paper', icon: 'route', title: 'Программа', desc: learnDesc, meta: l.onboarded ? 'маршрут активен' : 'с нуля до итоговой', cta: l.onboarded ? 'Продолжить программу' : 'Собрать маршрут', span: 'w7' },
-      { n: '05', id: 'contest', tone: 'pink', icon: 'trophy', title: 'Соревнования', desc: 'Соло на время, тренировочная дуэль с ботом и рейтинг. Настройка класса, сложности и контрольного времени.', meta: '3 режима', cta: 'Принять вызов', span: 'w7' },
+      { n: '05', id: 'contest', tone: 'pink', icon: 'trophy', title: 'Соревнования', desc: 'Онлайн-дуэли с реальными соперниками и общий рейтинг Эло, соло на время и тренировка с ботом. Класс, сложность и время — на выбор.', meta: 'онлайн-дуэли', cta: 'Принять вызов', span: 'w7' },
       { n: '06', id: 'favorites', tone: 'soft', icon: 'star', title: 'Избранное', desc: fav ? `Сохранено ${fav} ${FZ.plural(fav, 'объект', 'объекта', 'объектов')}: темы, формулы, термины, устройства и задачи всегда под рукой.` : 'Складывай сюда темы, формулы, термины, устройства и трудные задачи — всё, к чему хочется вернуться.', meta: fav ? `${fav} в коллекции` : 'пока пусто', cta: 'Открыть избранное', span: 'w5' },
     ];
     return `<div class="page-enter home-view">
@@ -37,7 +37,7 @@
             <a class="btn btn-lg btn-primary" data-link href="?section=theory">${FZ.icon('book', 19)}<span>Начать с теории</span></a>
             <a class="btn btn-lg btn-ghost" data-link href="?section=catalog">${FZ.icon('atom', 19)}<span>Открыть каталог</span></a>
           </div>
-          <div class="hero-note mono">${FZ.icon('zap', 14)} без регистрации · офлайн · прогресс в браузере</div>
+          <div class="hero-note mono">${FZ.icon('zap', 14)} гостевой режим · аккаунт и синхронизация · онлайн-дуэли</div>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="hero-card">

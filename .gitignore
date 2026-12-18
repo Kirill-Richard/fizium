@@ -1,2 +1,4 @@
 .DS_Store
 fizium-cloudflare.zip
+worker/.wrangler/
+node_modules/
