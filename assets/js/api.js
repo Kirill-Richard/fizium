@@ -306,7 +306,7 @@
         <label class="form-row"><span class="field-label">Пароль</span><input class="input" name="password" type="password" placeholder="${isReg ? 'Минимум 6 символов' : 'Твой пароль'}" autocomplete="${isReg ? 'new-password' : 'current-password'}" required /></label>
         ${isReg ? `<label class="form-row"><span class="field-label">Класс</span><select class="select" name="grade">${[7, 8, 9, 10, 11].map((g) => `<option value="${g}" ${Number(FZ.state.profile.grade) === g ? 'selected' : ''}>${g} класс</option>`).join('')}</select></label>` : ''}
         <div class="callout callout-bad auth-error" data-auth-error hidden></div>
-        ${isReg ? `<p class="small muted auth-note">${icon('info', 14)} Регистрация без подтверждения почты: письма не отправляются. E-mail нужен только для входа и восстановления доступа.</p>` : ''}
+        ${isReg ? `<p class="small muted auth-note">${icon('info', 14)} Регистрация без подтверждения почты: письма не отправляются, e-mail используется только как логин.</p>` : ''}
         <button type="submit" class="btn btn-primary btn-lg btn-block">${icon(isReg ? 'user' : 'arrow-right', 18)}<span>${isReg ? 'Создать аккаунт' : 'Войти'}</span></button>
         <p class="small muted center">${isReg ? 'Уже есть аккаунт?' : 'Ещё нет аккаунта?'} <button type="button" class="text-link" data-auth-switch="${isReg ? 'login' : 'register'}">${isReg ? 'Войти' : 'Зарегистрироваться'}</button></p>
       </form>
